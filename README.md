@@ -92,3 +92,39 @@ node scripts/release-set.mjs verify ../out/R1
 内部值班员可用 `compare` 对比两次已校验的发布交接，清单分别显示同路径公开文件和私有映射的增删与变化。用 `locate` 在交接目录的上级目录按生产文件路径及 SHA-256 找候选版本。同一脚本可出现于多个版本，命令会返回所有匹配交接，供值班员结合故障来源核对。
 
 值班员完成公开站点部署后，可用 `deploy` 登记一份指向该交接目录的发布回执。故障单用 `report` 登记实际部署回执、公开脚本及行列，再用 `resolve` 读取私有调试资料并保存定位结果。用一次独立的发布回执区分同一交接包在两个渠道的运行记录。
+
+## 现场简报故障的位置纠正
+
+现场原报常常先把简报单上的行列登记进故障单，事后核对才发现该位置越出生产脚本，或因行列落在压缩代码里而没有源码坐标。这类情况保留原故障号补办，不另开新单；原报、迟到补报和正式位置各自成卷，复核时逐份回看。
+
+```bash
+# 登记现场补报（保留原故障号，位置可与原报不同；可标为已获准用于初查）
+node scripts/release-set.mjs supplement <值班档案> <原故障号> --line 18 --column 5 --approved-for-initial --note 现场交回
+
+# 把这份补报认定为该单的一次纠正；纠正只认一次，后来的补报只能留档
+node scripts/release-set.mjs correct <值班档案> <原故障号> --line 18 --column 5 --supplement SUP-INC-1-1
+
+# 查看详情；初查与正式位置属于私有位置，只有本单人员能领取
+node scripts/release-set.mjs detail <值班档案> <原故障号> --by 报修人 [--credential IC-INC-1]
+```
+
+**初查路线**：本班先用纠正后的补报出初查凭据，报修人点收后按交班清单移交，正式结案仍待负责人。
+
+```bash
+node scripts/release-set.mjs issue-initial <值班档案> <原故障号> --by 值班员甲
+node scripts/release-set.mjs receive-initial <值班档案> <原故障号> --by 报修人 --credential IC-INC-1
+node scripts/release-set.mjs handover-initial <值班档案> <原故障号> --to 接班人 --from 报修人 --credential IC-INC-1
+```
+
+已出初查时凭实发凭据核对先前位置；没有点收凭据、只留一张待核的单不能交班，也不能结案。
+
+**转派路线**：本班把原单直接转给能阅览另一份班组记录（`team-note`）的负责人，负责人从自己的清单接手，只出正式位置；此时报修人没有初查位置可领。
+
+```bash
+node scripts/release-set.mjs team-note <值班档案> TN-1 <原故障号> 22 4 --readers 负责人周,报修人
+node scripts/release-set.mjs assign <值班档案> <原故障号> --to 负责人周 --by 值班员甲 --note TN-1
+node scripts/release-set.mjs formal-verify <值班档案> <原故障号> --by 负责人周 --note TN-1
+```
+
+负责人用另一份班组记录正式核定后，`resolve` 才按正式位置结案并记下 `positionSource: formal`；两条路线都已出初查或转派时，没有正式核定就不得结案。已办结的单再收到迟到的旧补报，补报会留档但 `correct` 会拒绝覆盖正式位置；各单按各自故障号办理，不能借同一发布回执下的另一张单提前结案。非本单人员查看详情不返回初查与正式位置的私有行列。
+
